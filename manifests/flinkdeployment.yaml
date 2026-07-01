@@ -1,0 +1,85 @@
+# Test streaming job: SSL Kafka (host, systemd) -> Iceberg table on MinIO
+# (Nessie REST catalog), run as a PyFlink application-mode FlinkDeployment.
+#
+# Image: flink-iceberg-demo:1.20.1, built from docker/Dockerfile and imported
+# straight into containerd (see scripts/build-and-import-image.sh) - no
+# registry involved.
+#
+# Secrets referenced here (kafka-truststore, minio-credentials) are created
+# by scripts/create-secrets.sh.
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: kafka-to-iceberg-demo
+  namespace: flink
+spec:
+  image: flink-iceberg-demo:1.20.1
+  imagePullPolicy: IfNotPresent
+  flinkVersion: v1_20
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "1"
+    execution.checkpointing.interval: "30s"
+    state.checkpoints.dir: file:///opt/flink/checkpoints
+    state.backend.type: hashmap
+  jobManager:
+    resource:
+      memory: "1024m"
+      cpu: 0.5
+  taskManager:
+    resource:
+      memory: "1024m"
+      cpu: 0.5
+  podTemplate:
+    spec:
+      containers:
+        - name: flink-main-container
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "192.168.2.100:9092"
+            - name: KAFKA_TOPIC
+              value: "flink-demo-orders"
+            - name: KAFKA_TRUSTSTORE_PATH
+              value: "/opt/flink/ssl/kafka.truststore.jks"
+            - name: KAFKA_TRUSTSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-truststore
+                  key: ssl.truststore.password
+            - name: NESSIE_URI
+              value: "http://nessie.default.svc.cluster.local:19120/iceberg"
+            - name: ICEBERG_WAREHOUSE
+              value: "lakehouse"
+            - name: ICEBERG_DATABASE
+              value: "streaming"
+            - name: ICEBERG_TABLE
+              value: "orders"
+            - name: S3_ENDPOINT
+              value: "http://myminio-hl.default.svc.cluster.local:9000"
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: awsAccessKeyId
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: awsSecretAccessKey
+          volumeMounts:
+            - name: kafka-truststore
+              mountPath: /opt/flink/ssl
+              readOnly: true
+      volumes:
+        - name: kafka-truststore
+          secret:
+            secretName: kafka-truststore
+            items:
+              - key: kafka.truststore.jks
+                path: kafka.truststore.jks
+  job:
+    jarURI: local:///opt/flink/opt/flink-python-1.20.1.jar
+    entryClass: "org.apache.flink.client.python.PythonDriver"
+    args: ["-pyclientexec", "/usr/bin/python3", "-py", "/opt/flink/usrlib/kafka_to_iceberg.py"]
+    parallelism: 1
+    upgradeMode: stateless

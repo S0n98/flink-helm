@@ -1,0 +1,22 @@
+# Docker image exports (large binaries, rebuild with scripts/build-and-import-image.sh
+# or reproduce with docs/install-doc.md instead of committing these)
+/images/
+
+# Downloaded connector/runtime jars (fetched by docs/install-doc.md step 3;
+# not reproducible from source, so don't belong in git either)
+/docker/lib/*.jar
+/docker/plugins/**/*.jar
+
+# Copied Kafka truststore for the Schema Registry container (keystore
+# material -- see docs/troubleshooting.md for why this copy exists)
+/docker/schema-registry/secrets/
+
+# Local Claude Code tool state (personal/session-specific, not shared config)
+/.claude/settings.local.json
+/.claude/scheduled_tasks.lock
+
+# OS / editor cruft
+.DS_Store
+*.swp
+__pycache__/
+*.pyc

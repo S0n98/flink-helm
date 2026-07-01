@@ -1,0 +1,27 @@
+# Flink Kubernetes Operator 1.15.0 — scoped to the `flink` namespace only.
+# Installed with: helm install flink-kubernetes-operator \
+#   flink-kubernetes-operator-1.15.0/flink-kubernetes-operator \
+#   -n flink -f operator/values.yaml
+
+watchNamespaces:
+  - flink
+
+image:
+  repository: ghcr.io/apache/flink-kubernetes-operator
+  tag: "1.15.0"
+
+# The admission webhook needs cert-manager to issue its serving certificate.
+# cert-manager isn't installed on this cluster and installing it cluster-wide
+# is out of scope for a single namespaced test job, so the webhook (which only
+# does extra validation/mutation of FlinkDeployment specs) is disabled here.
+webhook:
+  create: false
+
+operatorPod:
+  resources:
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
+    requests:
+      cpu: "250m"
+      memory: "512Mi"

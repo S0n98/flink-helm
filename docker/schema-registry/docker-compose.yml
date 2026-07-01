@@ -1,0 +1,32 @@
+# Confluent Schema Registry, run standalone via Docker on the same host as
+# the systemd-managed Kafka broker. Talks to Kafka over the existing SSL
+# listener (192.168.2.100:9092) using the same truststore Kafka itself uses.
+#
+# Kafka's broker cert only has SANs for "localhost" and "rag" (not the host
+# IP), so, same as the Flink job, hostname verification is disabled
+# (SSL_ENDPOINT_IDENTIFICATION_ALGORITHM left empty) rather than connecting
+# by IP and failing hostname checks.
+#
+# secrets/kafka.truststore.jks is a world-readable copy of
+# /opt/kafka/ssl/kafka.server.truststore.jks (which is mode 640, kafka:kafka,
+# unreadable by this container's uid 1000). Re-copy it if the truststore is
+# ever rotated.
+services:
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.6.1
+    container_name: schema-registry
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: rag
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: SSL://192.168.2.100:9092
+      SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL: SSL
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION: /etc/schema-registry/secrets/kafka.truststore.jks
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD: kafka-ssl-password
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC: _schemas
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: backward
+    volumes:
+      - ./secrets/kafka.truststore.jks:/etc/schema-registry/secrets/kafka.truststore.jks:ro
